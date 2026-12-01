@@ -1056,11 +1056,11 @@ namespace poly_version
             static constexpr bool table = true;
             //! just a naive ascii check that doesn't care about unicode
             static constexpr auto valid = [](const std::string& name) 
-            {  
-               if( name.empty()) return false;
-               if( ! name_start_character( name.front())) return false;
-               return std::ranges::all_of( std::next( std::begin( name)), std::end( name), name_character);
-            };
+               {
+                  if( name.empty()) return false;
+                  if( ! name_start_character( name.front())) return false;
+                  return std::ranges::all_of( std::next( std::begin( name)), std::end( name), name_character);
+               };
          };
       } // detail
 

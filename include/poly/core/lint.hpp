@@ -46,7 +46,6 @@ namespace poly_version
                      std::visit( *this, item);
                   else
                      throw std::invalid_argument{ "invalid key"};
-
             }
 
             void operator() ( const node::array& data) const
