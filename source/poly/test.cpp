@@ -2047,6 +2047,216 @@ top: world
       }
    } // pack::test
 
+   namespace xml::test
+   {
+      namespace cases
+      {
+         namespace detail
+         {
+            auto roundtrip( const node& node)
+            {
+               const auto source = compact::write( node);
+               const auto target = compact::write( parse( source));
+               assert( source == target);
+            }
+
+            //! the string value at the path of names in the parsed source
+            auto text( const std::string_view source, const auto&... names) -> std::string
+            {
+               const auto data = parse( source);
+               auto item = &data;
+               ( ( item = &item->at( names)), ...);
+               return item->as_string();
+            }
+         } // detail
+
+         void writing()
+         {
+            node source;
+            source[ "a"] = "x";
+            source[ "b"] = 1;
+            source[ "c"] = true;
+            source[ "d"] = 2.5;
+            source[ "e"] = node::binary{ std::byte{ 0x01}, std::byte{ 0x02}, std::byte{ 0x03}};
+            assert( compact::write( source) == "<a>x</a><b>1</b><c>true</c><d>2.5</d><e>AQID</e>");
+            assert( write( source) == "<a>x</a>\n<b>1</b>\n<c>true</c>\n<d>2.5</d>\n<e>AQID</e>");
+
+            node nested;
+            nested[ "a"][ "b"][ "c"] = "x";
+            assert( compact::write( nested) == "<a><b><c>x</c></b></a>");
+            assert( write( nested) == "<a>\n   <b>\n      <c>x</c>\n   </b>\n</a>");
+
+            // a non object root is wrapped in a root element
+            assert( compact::write( "x") == "<root>x</root>");
+            assert( compact::write( 42) == "<root>42</root>");
+         }
+
+         void empty()
+         {
+            node source;
+            source[ "a"] = "";
+            source[ "b"] = node::object{};
+            assert( compact::write( source) == "<a/><b/>");
+            assert( write( source) == "<a/>\n<b/>");
+
+            // empty elements are parsed as empty strings
+            assert( detail::text( "<a/>", "a").empty());
+            assert( detail::text( "<a></a>", "a").empty());
+            assert( detail::text( "<a><b/></a>", "a", "b").empty());
+         }
+
+         void nothing()
+         {
+            node source;
+            source[ "a"] = nullptr;
+            assert( compact::write( source) == "<a>null</a>");
+            assert( write( source) == "<a>null</a>");
+            assert( compact::write( nullptr) == "<root>null</root>");
+            assert( write( nullptr) == "<root>null</root>");
+
+            // nothing is written as the string null
+            assert( detail::text( compact::write( source), "a") == "null");
+         }
+
+         void escaping()
+         {
+            node source;
+            source[ "a"] = "<&>\"'\r\n\t";
+            assert( compact::write( source) == "<a>&lt;&amp;&gt;\"'&#13;\n\t</a>");
+
+            // control characters other than tab, line feed and carriage return are not allowed in XML 1.0
+            assert( throws( []{ compact::write( node{ node::object{ { "a", "a\x01" "b"}}}); }));
+         }
+
+         void arrays()
+         {
+            node scalars;
+            scalars[ "a"] = node::array{ "x", "y"};
+            assert( compact::write( scalars) == "<a>x y</a>");
+            assert( write( scalars) == "<a>\n   x\n   y\n</a>");
+
+            node objects;
+            objects[ "a"] = node::array{ node::object{ { "k", "1"}}, node::object{ { "k", "2"}}};
+            assert( compact::write( objects) == "<a><k>1</k> <k>2</k></a>");
+            assert( write( objects) == "<a>\n   <k>1</k>\n   <k>2</k>\n</a>");
+         }
+
+         void parsing()
+         {
+            assert( detail::text( "<a>x</a>", "a") == "x");
+            assert( detail::text( "<a>  x  </a>", "a") == "  x  ");
+
+            const auto nested = parse( "<a><b>x</b><c>y</c></a>");
+            assert( nested.at( "a").at( "b").as_string() == "x");
+            assert( nested.at( "a").at( "c").as_string() == "y");
+
+            // whitespace between elements is ignored
+            assert( detail::text( "<a>\n  <b>1</b>\n</a>", "a", "b") == "1");
+
+            // several top level elements
+            const auto many = parse( "<a>x</a><b>y</b>");
+            assert( many.at( "a").as_string() == "x");
+            assert( many.at( "b").as_string() == "y");
+
+            // repeated elements are kept as duplicated keys
+            const auto twice = parse( "<a><b>1</b><b>2</b></a>");
+            assert( twice.at( "a").as_object().size() == 2);
+            assert( twice.at( "a").as_object().count( "b") == 2);
+
+            // attributes are ignored
+            assert( detail::text( "<a b=\"c\">x</a>", "a") == "x");
+
+            // everything is a string
+            assert( detail::text( "<a>42</a>", "a") == "42");
+            assert( detail::text( "<a>true</a>", "a") == "true");
+
+            assert( parse( "").as_object().empty());
+         }
+
+         void unescaping()
+         {
+            assert( detail::text( "<a>&amp;&lt;&gt;&quot;&apos;</a>", "a") == "&<>\"'");
+            assert( detail::text( "<a>&#65;&#x42;</a>", "a") == "AB");
+            assert( detail::text( "<a>x\r\ny\rz</a>", "a") == "x\ny\nz");
+         }
+
+         void markup()
+         {
+            assert( detail::text( "<!-- c --><a>x</a>", "a") == "x");
+            assert( detail::text( "<a><!-- c --><b>x</b></a>", "a", "b") == "x");
+            assert( detail::text( "<!DOCTYPE a><a>x</a>", "a") == "x");
+         }
+
+         void prolog()
+         {
+            assert( detail::text( "<?xml version=\"1.0\" encoding=\"UTF-8\"?><a>x</a>", "a") == "x");
+            assert( throws( []{ parse( "<?xml version=\"1.1\"?><a/>"); }));
+            assert( throws( []{ parse( "<?xml version=\"1.0\" encoding=\"latin1\"?><a/>"); }));
+         }
+
+         void malformed()
+         {
+            assert( throws( []{ parse( "<a>x</b>"); }));
+            assert( throws( []{ parse( "<a>x<b>y</b></a>"); }));
+            assert( throws( []{ parse( "<a><![CDATA[x]]></a>"); }));
+            assert( throws( []{ parse( "<a>&foo;</a>"); }));
+            assert( throws( []{ parse( "<a>&#1;</a>"); }));
+            assert( throws( []{ parse( "<a>\x01</a>"); }));
+            assert( throws( []{ parse( "<a>x"); }));
+            assert( throws( []{ parse( "x"); }));
+         }
+
+         void strictness()
+         {
+            node source;
+            source[ "a"] = "x";
+            source[ "b"][ "c"] = "y";
+            source[ "d"] = nullptr;
+            assert( &check( source) == &source);
+
+            // duplicated keys are allowed
+            check( node{ node::object{ { "a", "1"}, { "a", "2"}}});
+            check( node{ node::object{ { "_a-b.c:d", "x"}}});
+
+            assert( throws( []{ check( "x"); }));
+            assert( throws( []{ check( node{ node::object{ { "a", node::array{ "x"}}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "1a", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "a b", "x"}}}); }));
+         }
+
+         void roundtrip()
+         {
+            node source;
+            source[ "a"] = "x";
+            source[ "b"] = "a <&> \"b\"\r\nc\td";
+            source[ "c"][ "d"] = "y";
+            source[ "c"][ "e"] = "";
+            source[ "f"] = node::object{ { "g", "1"}, { "g", "2"}};
+            detail::roundtrip( source);
+
+            // the elegant form parses back to the same data
+            assert( compact::write( parse( write( source))) == compact::write( source));
+         }
+      } // cases
+
+      void all()
+      {
+         cases::writing();
+         cases::empty();
+         cases::nothing();
+         cases::escaping();
+         cases::arrays();
+         cases::parsing();
+         cases::unescaping();
+         cases::markup();
+         cases::prolog();
+         cases::malformed();
+         cases::strictness();
+         cases::roundtrip();
+      }
+   } // xml::test
+
    namespace xml::plist::test
    {
       namespace cases
@@ -2458,6 +2668,7 @@ int main( const int argc, const char* const argv[])
          poly::yaml::test::all();
          poly::cbor::test::all();
          poly::pack::test::all();
+         poly::xml::test::all();
          poly::xml::plist::test::all();
          poly::streams::test::all();
       }

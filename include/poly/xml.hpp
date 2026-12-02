@@ -507,11 +507,6 @@ namespace poly_version
                   (*this)( node::object{ { { "root"}, node}});
             }
 
-            static bool null( const node::nothing&)
-            {
-               return true;
-            }
-
             static bool null( const auto& data)
             {
                if constexpr( requires { data.empty(); })
@@ -534,14 +529,14 @@ namespace poly_version
 
                      std::visit( *this, data);
 
-                     if( data.is_scalar())
+                     if( data.is_compound())
                      {
-                        if constexpr( spaces) --column;
-                        tail( name);
+                        seal( name);
                      }
                      else
                      {
-                        seal( name);
+                        if constexpr( spaces) --column;
+                        tail( name);
                      }
                   }
                }
@@ -553,7 +548,7 @@ namespace poly_version
                {
                   for( const auto& item : node)
                   {
-                     if( item.is_scalar())
+                     if( item.is_trivial())
                         fill();
 
                      std::visit( *this, item);
@@ -577,7 +572,7 @@ namespace poly_version
 
             void operator() ( const node::nothing&)
             {
-
+               copy( "null");
             }
 
             void operator() ( const node::instant& node)

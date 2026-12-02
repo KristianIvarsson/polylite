@@ -45,10 +45,10 @@ The following describe how values are represented and are mostly of interest whe
 - `write()` produces only the value, while `whole()` also adds the XML declaration, the DOCTYPE and the `<plist>` element
 
 #### XML
-- `object` entries containing `nothing` or an empty `string`/`binary`/`object`/`array` are written as self-closing elements, such as `<name/>`, so their original types cannot be distinguished
-- Element text is parsed as `string`, including empty elements
-- Scalar values are written as text and parsed back as `string`
-- The writer and parser support fragments with multiple top-level elements; these are not well-formed XML documents
+- XML has no value types, so element text, including that of empty elements, is parsed as `string`
+- `nothing` is written as `null` and parsed back as the string `"null"`
+- Empty `string`/`binary`/`object`/`array` values are written as self-closing elements, such as `<name/>`, and parsed back as an empty `string`
+- The writer and parser support fragments with multiple top-level elements (these are not well-formed XML documents though)
 
 ### Unsupported Values
 

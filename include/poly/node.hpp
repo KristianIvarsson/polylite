@@ -207,6 +207,7 @@ namespace poly_version
       constexpr bool is_scalar() const noexcept { return is_boolean() or is_numeric() or is_instant() or is_string() or is_binary(); }
       constexpr bool is_numeric() const noexcept { return is_integer() or is_decimal(); }
       constexpr bool is_trivial() const noexcept { return is_null() or is_scalar(); }
+      constexpr bool is_compound() const noexcept { return is_array() or is_object(); }
       //! @}
    };
 
