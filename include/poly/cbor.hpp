@@ -545,6 +545,7 @@ namespace poly_version
          {
             template< typename type>
             static constexpr bool block = core::type::some< type, node::local_time, node::local_datetime>;
+            static constexpr auto multi = [](const auto&) { return false; };
          };
       } // detail
 

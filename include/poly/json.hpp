@@ -384,7 +384,6 @@ namespace poly_version
          {
             template< typename type>
             static constexpr bool block = core::type::some< type, node::instant, node::binary>;
-            static constexpr bool multi = true;
          };
       } // detail
 

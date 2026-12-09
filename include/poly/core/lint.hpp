@@ -8,7 +8,6 @@
 
 #include "tale.hpp"
 #include "../node.hpp"
-#include "../tool/same.hpp"
 
 #include <stdexcept>
 
@@ -19,10 +18,14 @@ namespace poly_version
       struct rule
       {
          template< typename type>
+         //! don't block any types
          static constexpr bool block = false;
-         static constexpr bool multi = false;
+         //! don't need a table (object) as a root
          static constexpr bool table = false;
-         static constexpr auto valid = [](const auto&) { return true; };
+         //! allow any keys
+         static constexpr auto label = [](const auto&) { return true; };
+         //! allow multi keys
+         static constexpr auto multi = [](const auto&) { return true; };
       };
 
       namespace detail
@@ -37,13 +40,12 @@ namespace poly_version
          {
             void operator() ( const node::object& data) const
             {
-               if constexpr( ! rules::multi)
-                  if( ! tool::same::test( data))
-                     throw std::invalid_argument{ "duplicated key"};
-               
                for( const auto& [ name, item] : data)
-                  if( rules::valid( name))
-                     std::visit( *this, item);
+                  if( rules::label( name))
+                     if( rules::multi( item) || data.count( name) == 1)
+                        std::visit( *this, item);
+                     else
+                        throw std::invalid_argument{ "duplicated key"};
                   else
                      throw std::invalid_argument{ "invalid key"};
             }

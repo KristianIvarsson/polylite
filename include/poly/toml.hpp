@@ -732,6 +732,7 @@ namespace poly_version
             template< typename type>
             static constexpr bool block = core::type::some< type, node::nothing, node::binary>;
             static constexpr bool table = true;
+            static constexpr auto multi = [](const auto&) { return false; };
          };
       } // detail
 

@@ -1047,10 +1047,9 @@ namespace poly_version
          {
             template< typename type>
             static constexpr bool block = core::type::some< type, node::array>;
-            static constexpr bool multi = true;
             static constexpr bool table = true;
             //! just a naive ascii check that doesn't care about unicode
-            static constexpr auto valid = [](const std::string& name) 
+            static constexpr auto label = [](const std::string& name) 
                {
                   if( name.empty()) return false;
                   if( ! name_start_character( name.front())) return false;
