@@ -1,5 +1,6 @@
 #include "poly/cbor.hpp"
 #include "poly/core/help.hpp"
+#include "poly/ini.hpp"
 #include "poly/json.hpp"
 #include "poly/pack.hpp"
 #include "poly/toml.hpp"
@@ -2292,6 +2293,381 @@ top: world
       }
    } // xml::test
 
+   namespace ini::test
+   {
+      namespace cases
+      {
+         namespace detail
+         {
+            //! the tree read back from what was written is the same tree
+            auto roundtrip( const node& node)
+            {
+               assert( json::compact::write( parse( write( node))) == json::compact::write( node));
+            }
+
+            //! the parsed source as compact json
+            auto shape( const std::string_view source) -> std::string
+            {
+               return json::compact::write( parse( source));
+            }
+         } // detail
+
+         void writing()
+         {
+            node flat;
+            flat[ "name"] = "polylite";
+            flat[ "version"] = 6;
+            flat[ "ratio"] = 0.5;
+            flat[ "debug"] = true;
+            flat[ "none"] = nullptr;
+            assert( write( flat) == "name = polylite\nversion = 6\nratio = 0.5\ndebug = true\nnone = null\n\n");
+
+            node sections;
+            sections[ "title"] = "demo";
+            sections[ "server"][ "host"] = "localhost";
+            sections[ "server"][ "port"] = 8080;
+            sections[ "client"][ "retry"] = 3;
+            assert( write( sections) == "title = demo\n\n[server]\nhost = localhost\nport = 8080\n\n[client]\nretry = 3\n\n");
+
+            node nested;
+            nested[ "a"][ "b"][ "c"] = "x";
+            assert( write( nested) == "[a.b]\nc = x\n\n");
+
+            node empty;
+            empty[ "obj"] = node::object{};
+            assert( write( empty) == "[obj]\n\n");
+
+            node blob;
+            blob[ "a"] = node::binary{ std::byte{ 0x01}, std::byte{ 0x02}, std::byte{ 0x03}};
+            assert( write( blob) == "a = AQID\n\n");
+         }
+
+         void strings()
+         {
+            node source;
+            source[ "path"] = "C:\\dir";
+            source[ "quote"] = "say \"hi\"";
+            source[ "lines"] = "one\ntwo";
+            source[ "tab"] = "a\tb";
+            source[ "back"] = "a\bb";
+            source[ "lead"] = " x";
+            source[ "tail"] = "x ";
+            source[ "comment"] = "a ; b # c";
+            source[ "raw"] = "a\rb";
+            source[ "equal"] = "a=b";
+            source[ "empty"] = "";
+            assert( write( source) ==
+               "path = C:\\\\dir\n"
+               "quote = say \\\"hi\\\"\n"
+               "lines = one\\ntwo\n"
+               "tab = a\\tb\n"
+               "back = a\\bb\n"
+               "lead = \" x\"\n"
+               "tail = \"x \"\n"
+               "comment = \"a ; b # c\"\n"
+               "raw = \"a\rb\"\n"
+               "equal = a=b\n"
+               "empty = \n\n");
+
+            detail::roundtrip( source);
+         }
+
+         void arrays()
+         {
+            node scalars;
+            scalars[ "list"] = node::array{ "x", "y"};
+            assert( write( scalars) == "list[] = x\nlist[] = y\n\n");
+
+            node grid;
+            grid[ "grid"] = node::array{ node::array{ "1", "2"}, node::array{ "3"}};
+            assert( write( grid) == "[grid[]]\n[] = 1\n[] = 2\n\n[grid[]]\n[] = 3\n\n");
+
+            // arrays of arrays without objects are written as one section per inner array
+            const auto grids = [] ( const std::string_view json, const std::string_view ini)
+            {
+               const auto data = json::parse( json);
+               assert( write( data) == ini);
+               detail::roundtrip( data);
+            };
+
+            grids( R"({"g":[["1"],[]]})", "[g[]]\n[] = 1\n\n[g[]]\n[]\n\n");
+            grids( R"({"g":[[["1","2"],["3"]]]})", "[g[]]\n[0][] = 1\n[0][] = 2\n[1][] = 3\n\n");
+            grids( R"({"s":{"k":"v","g":[["1"]]}})", "[s]\nk = v\n\n[s.g[]]\n[] = 1\n\n");
+            grids( R"({"a":[{"g":[["1"]]},{"g":[["2"]]}]})", "[a[0].g[]]\n[] = 1\n\n[a[1].g[]]\n[] = 2\n\n");
+            grids( R"([["1","2"],["3"]])", "[[]]\n[] = 1\n[] = 2\n\n[[]]\n[] = 3\n\n");
+            grids( R"([[],[]])", "[[]]\n[]\n\n[[]]\n[]\n\n");
+
+            // otherwise the line form is used
+            grids( R"({"a":["x",[["1"]]]})", "a[0] = x\na[1][0][] = 1\n\n");
+            grids( R"({"a":[[{"k":"v"}],["1"]]})", "a[0][0].k = v\na[1][0] = 1\n\n");
+
+            // an element written as sections before one written as lines makes the whole array lines, to keep the order
+            grids( R"({"a":[{"k":"v"},"x"]})", "a[0].k = v\na[1] = x\n\n");
+            grids( R"({"a":[{"k":"v"},[]]})", "a[0].k = v\na[1][]\n\n");
+            grids( R"({"a":[{"b":{"c":"1"},"l":[{"m":"2"}]},"x"]})", "a[0].b.c = 1\na[0].l[0].m = 2\na[1] = x\n\n");
+            grids( R"([{"k":"v"},"x"])", "[0].k = v\n[1] = x\n\n");
+
+            // an empty object written as lines is its path alone
+            grids( R"({"a":[{},"x"]})", "a[0]\na[1] = x\n\n");
+            grids( R"({"a":[{"k":{}},"x"]})", "a[0].k\na[1] = x\n\n");
+            grids( R"({"s":{"a":[{},[]]}})", "[s]\na[0]\na[1][]\n\n");
+            grids( R"([{},"y"])", "[0]\n[1] = y\n\n");
+            grids( R"([[{}],["x"],"y"])", "[0][0]\n[1][0] = x\n[2] = y\n\n");
+
+            node mixed;
+            mixed[ "mixed"] = node::array{ "x", node::object{ { "k", "v"}}};
+            assert( write( mixed) == "mixed[0] = x\n\n[mixed[1]]\nk = v\n\n");
+
+            node objects;
+            objects[ "user"] = node::array{ node::object{ { "name", "ann"}}, node::object{ { "name", "bob"}}};
+            assert( write( objects) == "[user[]]\nname = ann\n\n[user[]]\nname = bob\n\n");
+
+            node tree;
+            tree[ "tree"] = node::array{ node::object{ { "leaf", node::object{ { "x", "1"}}}}, node::object{ { "y", "2"}}};
+            assert( write( tree) == "[tree[0].leaf]\nx = 1\n\n[tree[1]]\ny = 2\n\n");
+
+            node empty;
+            empty[ "arr"] = node::array{};
+            empty[ "s"][ "e"] = node::array{};
+            assert( write( empty) == "arr[]\n\n[s]\ne[]\n\n");
+
+            detail::roundtrip( scalars);
+            detail::roundtrip( grid);
+            detail::roundtrip( mixed);
+            detail::roundtrip( objects);
+            detail::roundtrip( tree);
+            detail::roundtrip( empty);
+         }
+
+         void roots()
+         {
+            assert( write( node::array{ "a", "b"}) == "[] = a\n[] = b\n\n");
+            assert( write( node::array{ node::object{ { "k", "1"}}, node::object{ { "k", "2"}}}) == "[[]]\nk = 1\n\n[[]]\nk = 2\n\n");
+            assert( write( node::array{ "a", node::object{ { "k", "1"}}}) == "[0] = a\n\n[[1]]\nk = 1\n\n");
+            assert( write( node::array{ node::object{ { "a", node::object{ { "x", "1"}}}}, node::object{ { "k", "2"}}}) == "[[0].a]\nx = 1\n\n[[1]]\nk = 2\n\n");
+            assert( write( node::array{}) == "[]\n\n");
+            assert( write( node::array{ "a", node::array{}}) == "[0] = a\n[1][]\n\n");
+
+            // a root value is written with an empty path
+            assert( write( "hello = world") == "= hello = world\n\n");
+            assert( write( "") == "= \n\n");
+            assert( write( " x") == "= \" x\"\n\n");
+            assert( write( 42) == "= 42\n\n");
+            assert( write( nullptr) == "= null\n\n");
+            assert( write( node::object{}).empty());
+            detail::roundtrip( node::object{});
+
+            // nothing is written as null and parsed back as the string null
+            assert( detail::shape( write( nullptr)) == R"("null")");
+            assert( detail::shape( write( node::object{ { "a", nullptr}})) == R"({"a":"null"})");
+
+            detail::roundtrip( node::array{ "a", "b"});
+            detail::roundtrip( node::array{ node::object{ { "k", "1"}}, node::object{ { "k", "2"}}});
+            detail::roundtrip( node::array{ "a", node::object{ { "k", "1"}}});
+            detail::roundtrip( node::array{ "a", "b", node::array{ node::object{ { "k", "1"}}, node::object{ { "k", "2"}}}});
+            detail::roundtrip( node::array{});
+            detail::roundtrip( node::array{ "a", node::array{}});
+            detail::roundtrip( node::array{ node::object{}, node::object{}});
+            detail::roundtrip( "hello = world");
+            detail::roundtrip( "");
+            detail::roundtrip( " x");
+            detail::roundtrip( "[x]");
+            detail::roundtrip( ";x");
+         }
+
+         void parsing()
+         {
+            assert( detail::shape( "a = x\nb = y\n") == R"({"a":"x","b":"y"})");
+            assert( detail::shape( "a=x") == R"({"a":"x"})");
+            assert( detail::shape( "a = x\r\nb = y\r\n") == R"({"a":"x","b":"y"})");
+
+            // everything is a string
+            assert( detail::shape( "a = 42\nb = true\nc = null\nd = 2026-12-02\n") == R"({"a":"42","b":"true","c":"null","d":"2026-12-02"})");
+
+            // an empty value is an empty string
+            assert( detail::shape( "a =\nb = \n") == R"({"a":"","b":""})");
+
+            // sections and dotted keys
+            assert( detail::shape( "top = 1\n[s]\nk = 2\n[t.u]\nk = 3\n") == R"({"top":"1","s":{"k":"2"},"t":{"u":{"k":"3"}}})");
+            assert( detail::shape( "[a]\nb.c = 1\n") == R"({"a":{"b":{"c":"1"}}})");
+
+            // whitespace around names and indexes is not part of them
+            assert( detail::shape( "[ a . b ]\n c . d = 1\n") == R"({"a":{"b":{"c":{"d":"1"}}}})");
+            assert( detail::shape( "k [ 0 ] . x = 1\nk [ ] = 2\n") == R"({"k":[{"x":"1"},"2"]})");
+            assert( detail::shape( "[ ]\n") == "[]");
+            assert( detail::shape( "[a]\nb [ ]\n") == R"({"a":{"b":[]}})");
+            assert( detail::shape( "[a[ ]]\nk = 1\n") == R"({"a":[{"k":"1"}]})");
+            assert( detail::shape( "[a]\nx = 1\n[b]\ny = 2\n[a]\nz = 3\n") == R"({"a":{"x":"1","z":"3"},"b":{"y":"2"}})");
+
+            // arrays
+            assert( detail::shape( "k[] = a\nk[] = b\n") == R"({"k":["a","b"]})");
+            assert( throws( []{ parse( "k[1] = b\nk[0] = a\n"); }));
+            assert( detail::shape( "k[] = a\nk[] = b\nk[2] = c\n") == R"({"k":["a","b","c"]})");
+            assert( throws( []{ parse( "k[] = a\nk[] = b\nk[3] = c\n"); }));
+            assert( throws( []{ parse( "k[4000000000] = c\n"); }));
+            assert( detail::shape( "k[0][] = a\nk[0][] = b\nk[1][] = c\n") == R"({"k":[["a","b"],["c"]]})");
+            assert( detail::shape( "[a[]]\nk = 1\n[a[]]\nk = 2\n") == R"({"a":[{"k":"1"},{"k":"2"}]})");
+            assert( detail::shape( "[a[0].b]\nk = 1\n[a[0].c]\nk = 2\n") == R"({"a":[{"b":{"k":"1"},"c":{"k":"2"}}]})");
+
+            // empty arrays
+            assert( detail::shape( "k[]\n") == R"({"k":[]})");
+            assert( detail::shape( "k[] ; c\n") == R"({"k":[]})");
+            assert( detail::shape( "k[]\nk[] = 42\n") == R"({"k":["42"]})");
+            assert( detail::shape( "k[] = 42\nk[]\n") == R"({"k":["42"]})");
+            assert( detail::shape( "[s]\nk[]\n") == R"({"s":{"k":[]}})");
+
+            // root arrays
+            assert( detail::shape( "[] = a\n[] = b\n") == R"(["a","b"])");
+            assert( detail::shape( "[[0]]\nk = 1\n[[1]]\nk = 2\n") == R"([{"k":"1"},{"k":"2"}])");
+            assert( detail::shape( "[[]]\nk = 1\n[[]]\nk = 2\n") == R"([{"k":"1"},{"k":"2"}])");
+            assert( detail::shape( "[0] = a\n[[1]]\nk = 1\n") == R"(["a",{"k":"1"}])");
+            assert( detail::shape( "[[0].a]\nx = 1\n") == R"([{"a":{"x":"1"}}])");
+
+            // a path without = is an empty object, without starting a section
+            assert( detail::shape( "[0]\n") == R"([{}])");
+            assert( detail::shape( "[0]\n[1] = y\n") == R"([{},"y"])");
+            assert( detail::shape( "[0].k\n") == R"([{"k":{}}])");
+            assert( detail::shape( "[0][] ; c\n") == R"([[]])");
+            assert( detail::shape( "a\n") == R"({"a":{}})");
+            assert( detail::shape( "a[0]\na[1] = x\n") == R"({"a":[{},"x"]})");
+            assert( detail::shape( "a[0].k\na[1] = x\n") == R"({"a":[{"k":{}},"x"]})");
+            assert( detail::shape( "[s]\nb ; k = v\nc = 1\n") == R"({"s":{"b":{},"c":"1"}})");
+            assert( detail::shape( "a.k = 1\na\n") == R"({"a":{"k":"1"}})");
+
+            // only digits up to the first ] is a path, and anything else a section
+            assert( detail::shape( "[1a]\nk = 1\n") == R"({"1a":{"k":"1"}})");
+            assert( detail::shape( "[ 0 ]\n") == R"([{}])");
+
+            // a sole [] is an empty array
+            assert( detail::shape( "[]\n") == "[]");
+            assert( detail::shape( "[] ; c\n") == "[]");
+            assert( detail::shape( "[0] = a\n[1][]\n") == R"(["a",[]])");
+            assert( detail::shape( "[grid[]]\n[]\n") == R"({"grid":[[]]})");
+
+            // an empty path is the root value
+            assert( detail::shape( "= foo\n") == R"("foo")");
+            assert( detail::shape( "; c\n= \"a = b\"\n# c\n\n") == R"("a = b")");
+            assert( detail::shape( "=foo = bar\n") == R"("foo = bar")");
+
+            // nothing at all is an empty object
+            assert( detail::shape( "") == "{}");
+            assert( detail::shape( "; c\n\n# c\n") == "{}");
+         }
+
+         void overwriting()
+         {
+            assert( detail::shape( "a = x\n[a]\nk = 1\n") == R"({"a":{"k":"1"}})");
+            assert( detail::shape( "[a]\nk = 1\n[[0]]\na = x\n") == R"([{"a":"x"}])");
+            assert( detail::shape( "a = x\na[] = y\n") == R"({"a":["y"]})");
+            assert( detail::shape( "a = x\na[]\n") == R"({"a":[]})");
+
+            // a repeated key keeps every value, as in git-config
+            assert( detail::shape( "a = x\na = y\n") == R"({"a":"x","a":"y"})");
+            assert( detail::shape( "a.b = x\na = y\n") == R"({"a":{"b":"x"},"a":"y"})");
+            assert( detail::shape( "[s]\nk = 1\n[s]\nk = 2\n") == R"({"s":{"k":"1","k":"2"}})");
+            detail::roundtrip( node::object{ { "k", "1"}, { "k", "2"}});
+
+            // a root value replaces everything before it and is replaced by what follows
+            assert( detail::shape( "a = 1\n= foo\n") == R"("foo")");
+            assert( detail::shape( "= foo\na = 1\n") == R"({"a":"1"})");
+            assert( detail::shape( "= foo\n[s]\n") == R"({"s":{}})");
+            assert( detail::shape( "= foo\n= bar\n") == R"("bar")");
+
+            // within a section, an empty path is the section itself
+            assert( detail::shape( "[s]\nk = 1\n= foo\n") == R"({"s":"foo"})");
+            assert( detail::shape( "[s]\nk = 1\n= foo\nk = 2\n") == R"({"s":{"k":"2"}})");
+         }
+
+         void comments()
+         {
+            assert( detail::shape( "; c\n# c\n  ; c\na = x\n") == R"({"a":"x"})");
+            assert( detail::shape( "a = x ; c\nb = y # c\n") == R"({"a":"x","b":"y"})");
+            assert( detail::shape( "[s] ; c\nk = 1\n") == R"({"s":{"k":"1"}})");
+            assert( detail::shape( "[s] ; k = v\n") == R"({"s":{}})");
+            assert( detail::shape( "k[] ; k = v\n") == R"({"k":[]})");
+            assert( detail::shape( "= foo ; k = v\n") == R"("foo")");
+            assert( detail::shape( "a = \"x ; # y\" ; c\n") == R"({"a":"x ; # y"})");
+         }
+
+         void values()
+         {
+            // whitespace at the ends is trimmed and other whitespace is kept
+            assert( detail::shape( "a =   x \t y   \n") == R"({"a":"x \t y"})");
+
+            // quotes keep whitespace and may cover parts of the value
+            assert( detail::shape( "a = \" x \"\n") == R"({"a":" x "})");
+            assert( detail::shape( "a = x\" y \"z\n") == R"({"a":"x y z"})");
+
+            // escapes apply everywhere
+            assert( detail::shape( R"(a = x\ny\tz\b\\\")" "\n") == R"({"a":"x\ny\tz\b\\\""})");
+            assert( detail::shape( R"(a = "x\ny")" "\n") == R"({"a":"x\ny"})");
+
+            // a backslash at the end of a line continues the value on the next line
+            assert( detail::shape( "a = foo \\\n   bar\n") == R"({"a":"foo    bar"})");
+
+            // = in a value is kept
+            assert( detail::shape( "a = b=c\n") == R"({"a":"b=c"})");
+         }
+
+         void malformed()
+         {
+            assert( throws( []{ parse( "[a\n"); }));
+            assert( throws( []{ parse( "a[0 = 1\n"); }));
+            assert( throws( []{ parse( "a[x] = 1\n"); }));
+            assert( throws( []{ parse( "a[0]b = 1\n"); }));
+            assert( throws( []{ parse( "a = C:\\dir\n"); }));
+            assert( throws( []{ parse( "a = \"open\n"); }));
+            assert( throws( []{ parse( "[\n"); }));
+            assert( throws( []{ parse( "a[1]\n"); }));
+         }
+
+         void strictness()
+         {
+            node source;
+            source[ "a"] = "x";
+            source[ "b"][ "c"] = node::array{ "y"};
+            source[ "_a-b:c"] = "z";
+            assert( &check( source) == &source);
+
+            assert( throws( []{ check( node{ node::object{ { "", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { " a", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "a ", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { ";a", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "#a", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "a;b", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "a#b", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "1", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "a.b", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "a[b", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "a]b", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "a=b", "x"}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "a\nb", "x"}}}); }));
+
+            // repeated keys are allowed for trivial values, as in git-config
+            check( node{ node::object{ { "a", "1"}, { "a", "2"}}});
+
+            // but not for objects and arrays, since repeated sections are merged
+            assert( throws( []{ check( node{ node::object{ { "a", node::object{ { "x", "1"}}}, { "a", node::object{ { "y", "2"}}}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "a", node::array{ "1"}}, { "a", node::array{ "2"}}}}); }));
+            assert( throws( []{ check( node{ node::object{ { "a", "1"}, { "a", node::object{}}}}); }));
+         }
+      } // cases
+
+      void all()
+      {
+         cases::writing();
+         cases::strings();
+         cases::arrays();
+         cases::roots();
+         cases::parsing();
+         cases::overwriting();
+         cases::comments();
+         cases::values();
+         cases::malformed();
+         cases::strictness();
+      }
+   } // ini::test
+
    namespace xml::plist::test
    {
       namespace cases
@@ -2704,6 +3080,7 @@ int main( const int argc, const char* const argv[])
          poly::cbor::test::all();
          poly::pack::test::all();
          poly::xml::test::all();
+         poly::ini::test::all();
          poly::xml::plist::test::all();
          poly::streams::test::all();
       }

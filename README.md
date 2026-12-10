@@ -15,6 +15,7 @@ Due to the complexity of the supported formats, parts of the implementation are 
 | Format | Description 
 |--------|-------------
 | CBOR   | Concise Binary Object Representation, a binary data format
+| INI    | Initialization file, a text-based configuration format (custom [dialect](INI.md))
 | JSON   | JavaScript Object Notation, a text-based data format
 | PACK   | MessagePack, a binary data format
 | PLIST  | Apple property list, using its XML representation
@@ -24,7 +25,7 @@ Due to the complexity of the supported formats, parts of the implementation are 
 
 ### Note
 
-`object` keeps its keys in insertion order and may contain duplicate keys. Key access (`find`, `contains`, `at`, `[]` and `try_emplace`) uses the first match, while `emplace` always appends and `count`, `equal_range` and `erase( key)` apply to every match. Parsers keep potential duplicate keys (except TOML, which has to reject them because tables and dotted keys are merged by key).
+`object` keeps its keys in insertion order and may contain duplicate keys. Key access (`find`, `contains`, `at`, `[]` and `try_emplace`) uses the first match, while `emplace` always appends and `count`, `equal_range` and `erase( key)` apply to every match. Parsers keep potential duplicate keys (except TOML, which rejects them).
 
 `integer` is `std::int64_t` and `decimal` is `std::float64_t` (or `double` where `std::float64_t` isn't available), regardless of platform.
 
@@ -32,6 +33,13 @@ The following describe how values are represented and are mostly of interest whe
 
 #### CBOR
 - `zoned_datetime` is written with its zone offset in *verbose* mode and as UTC in *compact* mode, but is always parsed as UTC
+
+#### INI
+- The dialect is described in [INI.md](INI.md)
+- INI has no value types, so scalar values are written as text and parsed back as `string`
+- A scalar root is written with an empty path, such as `= 42`
+- An object's values are written before its sections, so members that are objects or arrays of objects may come back after the other members
+- `nothing` is written as `null` and parsed back as the string `"null"`
 
 #### JSON
 - integers outside `integer` range are parsed as `decimal` (possibly losing precision)
@@ -77,7 +85,7 @@ Calling `<format>::check( node)` before writing or after parsing is optional: it
 
 ### Duplicate Keys
 
-Duplicate keys are written and parsed _as is_, but `<format>::check( node)` rejects them for CBOR, PLIST, TOML and YAML.
+Duplicate keys are written and parsed _as is_, except that INI merges repeated sections, and `<format>::check( node)` rejects them for CBOR, PLIST, TOML and YAML, and for INI when they hold objects or arrays.
 
 ### Known Limitations
 
@@ -94,6 +102,10 @@ The following are detected and rejected with an error:
 - Tagged items using indefinite-length encoding
 - Nested indefinite-length string chunks (RFC 8949 §3.2.3 violation)
 - Indefinite-length string chunks whose major type doesn't match the outer string
+
+#### INI
+- Keys cannot be quoted, so names containing `.`, `[`, `]`, `=`, `;`, `#` or control characters, names with surrounding whitespace and digit-only names are rejected by `poly::ini::check()`
+- Array indexes are not limited, so a large index such as `k[4000000000]` pads the array to that size
 
 #### JSON
 - Numbers longer than 128 characters may be rejected with an error when parsed from a stream or a non-contiguous container (e.g. `std::istream`, `std::deque` or `std::list`)
