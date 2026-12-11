@@ -832,6 +832,18 @@ earth = "\U0001F30D"
             detail::same( R"({"t":[{"m":[1,{"k":2}],"s":{"k":1}}]})");
          }
 
+         void order()
+         {
+            // tables before the last value are written as dotted keys to keep the order
+            assert( toml::compact::write( json::parse( R"({"server":{"host":"x","port":8080},"debug":true,"db":{"name":"y"}})")) ==
+               "server.host = \"x\"\nserver.port = 8080\ndebug = true\n\n[db]\nname = \"y\"\n");
+            assert( toml::compact::write( json::parse( R"({"t":[{"s":{"k":1},"v":2}]})")) == "\n[[t]]\ns.k = 1\nv = 2\n");
+
+            detail::same( R"({"server":{"host":"x","port":8080},"debug":true,"db":{"name":"y"}})");
+            detail::same( R"({"a":{"b":{"c":1},"d":{}},"e":[{"k":1}],"f":2})");
+            detail::same( R"({"t":[{"s":{"k":1},"v":2},{"v":3}]})");
+         }
+
       } // cases
 
       void all()
@@ -846,6 +858,7 @@ earth = "\U0001F30D"
          cases::duplicate_key();
          cases::whitespace();
          cases::arrays();
+         cases::order();
       }
    } // toml::test
 

@@ -434,22 +434,7 @@ namespace poly_version
                if( node.empty() || ! std::ranges::all_of( node, section, &node::object::value_type::second))
                   table();
 
-               for( const auto& [ name, data] : node)
-                  if( ! section( data))
-                  {
-                     key( name);
-                     copy( " = ");
-                     std::visit( *this, data);
-                     push( '\n');
-                  }
-
-               for( const auto& [ name, data] : node)
-                  if( section( data))
-                  {
-                     stack.emplace_back( name);
-                     std::visit( *this, data);
-                     stack.pop_back();
-                  }
+               body( node);
             }
 
             void operator() ( const node::array& node)
@@ -478,23 +463,7 @@ namespace poly_version
                      for( const auto& what : node)
                      {
                         array();
-
-                        for( const auto& [ name, data] : what.as_object())
-                           if( ! writer::section( data))
-                           {
-                              key( name);
-                              copy( " = ");
-                              std::visit( *this, data);
-                              push( '\n');
-                           }
-
-                        for( const auto& [ name, data] : what.as_object())
-                           if( writer::section( data))
-                           {
-                              stack.emplace_back( name);
-                              std::visit( *this, data);
-                              stack.pop_back();
-                           }
+                        body( what.as_object());
                      }
                   };
 
@@ -627,13 +596,55 @@ namespace poly_version
                }
             }
 
-            void glean()
+            void glean( const std::size_t from)
             {
-               auto point = stack.size();
-               for( const auto& name : stack)
+               auto point = stack.size() - from;
+               for( const auto& name : stack | std::views::drop( from))
                {
                   key( name);
                   if( --point) push( '.');
+               }
+            }
+
+            //! the members of a table, where sections before the last value are written as dotted keys to keep the order
+            void body( const node::object& node)
+            {
+               const auto tail = std::ranges::find_last_if_not( node, section, &node::object::value_type::second);
+               const auto stop = tail.empty() ? node.begin() : std::next( tail.begin());
+               const auto from = stack.size();
+
+               for( const auto& [ name, data] : std::ranges::subrange( node.begin(), stop))
+               {
+                  stack.emplace_back( name);
+                  chain( from, data);
+                  stack.pop_back();
+               }
+
+               for( const auto& [ name, data] : std::ranges::subrange( stop, node.end()))
+               {
+                  stack.emplace_back( name);
+                  std::visit( *this, data);
+                  stack.pop_back();
+               }
+            }
+
+            void chain( const std::size_t from, const node& data)
+            {
+               if( data.is_object() && ! data.as_object().empty())
+               {
+                  for( const auto& [ name, item] : data.as_object())
+                  {
+                     stack.emplace_back( name);
+                     chain( from, item);
+                     stack.pop_back();
+                  }
+               }
+               else
+               {
+                  glean( from);
+                  copy( " = ");
+                  section( data) ? place( data) : std::visit( *this, data);
+                  push( '\n');
                }
             }
 
@@ -642,7 +653,7 @@ namespace poly_version
                if( !stack.empty())
                {
                   copy( "\n[");
-                  glean();
+                  glean( 0);
                   copy( "]\n");
                }
             }
@@ -652,7 +663,7 @@ namespace poly_version
                if( !stack.empty())
                {
                   copy( "\n[[");
-                  glean();
+                  glean( 0);
                   copy( "]]\n");
                }
             }
