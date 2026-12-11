@@ -480,7 +480,7 @@ namespace poly_version
                         array();
 
                         for( const auto& [ name, data] : what.as_object())
-                           if( trivial( data))
+                           if( ! writer::section( data))
                            {
                               key( name);
                               copy( " = ");
@@ -489,7 +489,7 @@ namespace poly_version
                            }
 
                         for( const auto& [ name, data] : what.as_object())
-                           if( complex( data))
+                           if( writer::section( data))
                            {
                               stack.emplace_back( name);
                               std::visit( *this, data);
@@ -657,13 +657,6 @@ namespace poly_version
                }
             }
 
-            static bool complex( const node& what) noexcept
-            {
-               if( what.is_trivial()) return false;
-               if( what.is_object()) return true;
-               return std::ranges::any_of( what.as_array(), complex);
-            }
-
             static bool trivial( const node& what) noexcept
             {
                if( what.is_trivial()) return true;
@@ -682,7 +675,7 @@ namespace poly_version
             static bool section( const node& what) noexcept
             {
                if( what.is_object()) return true;
-               if( ! what.is_array()) return false;
+               if( ! what.is_array() || what.as_array().empty()) return false;
                if( ! std::ranges::all_of( what.as_array(), &node::is_object)) return false;
                if constexpr( posh) return true;
                else return ! shallow( what.as_array());

@@ -407,6 +407,17 @@ namespace poly_version
    {
       namespace cases
       {
+         namespace detail
+         {
+            //! the tree read back from what was written is the same tree, in both modes
+            void same( const std::string_view json)
+            {
+               const auto source = json::parse( json);
+               assert( json::compact::write( toml::parse( toml::elegant::write( source))) == json::compact::write( source));
+               assert( json::compact::write( toml::parse( toml::compact::write( source))) == json::compact::write( source));
+            }
+         } // detail
+
          void parse()
          {
             const std::string_view source = R"(
@@ -811,6 +822,16 @@ earth = "\U0001F30D"
             assert( throws( []{ toml::parse( "a =\f1\n"); }));
          }
 
+         void arrays()
+         {
+            // an empty array is a value
+            assert( toml::elegant::write( json::parse( R"({"e":[]})")) == "e = []\n");
+
+            // empty and mixed arrays within an array of tables
+            detail::same( R"({"t":[{"e":[],"s":{"k":1}}]})");
+            detail::same( R"({"t":[{"m":[1,{"k":2}],"s":{"k":1}}]})");
+         }
+
       } // cases
 
       void all()
@@ -824,6 +845,7 @@ earth = "\U0001F30D"
          cases::empty_inline_table();
          cases::duplicate_key();
          cases::whitespace();
+         cases::arrays();
       }
    } // toml::test
 
