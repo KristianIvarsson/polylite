@@ -225,20 +225,21 @@ namespace poly_version
             };
 
             if( data.ends_with( 'Z'))
-               if( auto result = parse.template operator()< std::chrono::system_clock::time_point>( "%FT%TZ"))
+               return parse.template operator()< std::chrono::system_clock::time_point>( "%FT%TZ");
+            
+            if( data.contains( 'T'))
+            {
+               if( auto result = parse.template operator()< node::local_datetime>( "%FT%T"))
                   return *result;
+
+               return parse.template operator()< std::chrono::system_clock::time_point>( "%FT%T%Ez");
+            }
 
             if( auto result = parse.template operator()< node::local_date>( "%F"))
                return *result;
 
             if( auto result = parse.template operator()< node::local_time::precision>( "%T"))
                return node::local_time( *result);
-
-            if( auto result = parse.template operator()< node::local_datetime>( "%FT%T"))
-               return *result;
-
-            if( auto result = parse.template operator()< std::chrono::system_clock::time_point>( "%FT%T%Ez"))
-               return *result;
 
             return {};
          }
