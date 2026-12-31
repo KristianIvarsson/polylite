@@ -8,7 +8,7 @@
 
 #include <version>
 
-#define POLY_VERSION_MAJOR 6
+#define POLY_VERSION_MAJOR 7
 #define POLY_VERSION_MINOR 0
 #define POLY_VERSION_PATCH 0
 

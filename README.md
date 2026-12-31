@@ -222,7 +222,7 @@ auto cbor = poly::cbor::write( node);
 
 ```cpp
 // same as above (i.e. elegant) but with explicit version
-auto json = poly::v6_0_0::json::elegant::write( node);
+auto json = poly::v7_0_0::json::elegant::write( node);
 ```
 
 ```cpp
