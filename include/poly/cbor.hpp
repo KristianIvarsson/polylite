@@ -430,7 +430,11 @@ namespace poly_version
                if constexpr( packed)
                {
                   pack( major::tag, std::to_underlying( chrono::tick));
+                  #if defined( __cpp_lib_chrono) && __cpp_lib_chrono >= 201907L
                   const auto elapsed = data.get_sys_time().time_since_epoch();
+                  #else
+                  const auto elapsed = data.time_since_epoch();
+                  #endif
                   const auto rounded = std::chrono::floor< std::chrono::seconds>( elapsed);
                   if( elapsed == rounded)
                      (*this)( std::chrono::duration< node::integer>( rounded).count());

@@ -2730,11 +2730,19 @@ top: world
             using namespace std::chrono;
 
             // zoned times are written as UTC with whole seconds
+            #if defined( __cpp_lib_chrono) && __cpp_lib_chrono >= 201907L
             const auto zoned = node::zoned_datetime{ "Europe/Stockholm", local_days{ 2026y/11/6} + 10h + 28min + 34s + 999ms};
+            #else
+            const auto zoned = node::zoned_datetime{ sys_days{ 2026y/11/6} + 9h + 28min + 34s + 999ms};
+            #endif
             assert( compact::write( zoned) == "<date>2026-11-06T09:28:34Z</date>");
 
             const auto parsed = plist::parse( "<date>2026-11-06T09:28:34Z</date>");
+            #if defined( __cpp_lib_chrono) && __cpp_lib_chrono >= 201907L
             assert( parsed.as_zoned_datetime().get_sys_time() == sys_days{ 2026y/11/6} + 9h + 28min + 34s);
+            #else
+            assert( parsed.as_zoned_datetime() == sys_days{ 2026y/11/6} + 9h + 28min + 34s);
+            #endif
 
             // plist dates must be UTC
             assert( throws( []{ plist::parse( "<date>2026-11-06T09:28:34</date>"); }));
@@ -2920,7 +2928,7 @@ top: world
             detail::roundtrip( std::numeric_limits< node::decimal>::infinity());
             detail::roundtrip( "a <&> \"b\"\r\nc\td");
             detail::roundtrip( node{ node::binary( 256)});
-            detail::roundtrip( node{ node::zoned_datetime{ "UTC", sys_seconds{ sys_days{ 2026y/11/5} + 21h + 54min + 20s}}});
+            detail::roundtrip( node{ node::zoned_datetime{ sys_seconds{ sys_days{ 2026y/11/5} + 21h + 54min + 20s}}});
 
             node source;
             source[ "aaa"] = true;

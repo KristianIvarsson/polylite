@@ -416,7 +416,11 @@ namespace poly_version
          
             void operator() ( const node::zoned_datetime data)
             {
+               #if defined( __cpp_lib_chrono) && __cpp_lib_chrono >= 201907L
                const auto elapsed = data.get_sys_time().time_since_epoch();
+               #else
+               const auto elapsed = data.time_since_epoch();
+               #endif
                const auto rounded = std::chrono::floor< std::chrono::seconds>( elapsed);
                const auto details = static_cast< core::type::u64>( std::chrono::duration_cast< std::chrono::nanoseconds>( elapsed - rounded).count());
                const auto seconds = static_cast< core::type::u64>( rounded.count());

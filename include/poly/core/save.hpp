@@ -188,16 +188,19 @@ namespace poly_version
 
          void time( const node::zoned_datetime data)
          {
+            #if defined( __cpp_lib_chrono) && __cpp_lib_chrono >= 201907L
             time( data.get_local_time());
             emit( std::format( "{:%Ez}", data));
+            #else
+            time( node::local_datetime{ data.time_since_epoch()}); 
+            copy( "+00:00");
+            #endif
          }
 
          template< std::size_t size = 76>
          auto wrap( const auto& blob, const std::size_t dent = 0)
          {
             constexpr std::string_view alphabet{ "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"};
-
-            auto chunks = blob | std::views::chunk( 3);
 
             std::size_t list = size - 1;
 
@@ -209,8 +212,11 @@ namespace poly_version
                push( sign);
             };
 
-            for( auto chunk : chunks)
+            //for( auto chunk : blob | std::views::chunk( 3))
+            for( std::size_t index = 0; index < blob.size(); index += 3)
             {
+               const auto chunk = std::span{ blob}.subspan( index, std::min< std::size_t>( 3, blob.size() - index));            
+
                if( chunk.size() == 3)
                {
                   const auto b1 = std::to_integer< type::u32>( chunk[0]);

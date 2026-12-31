@@ -11,7 +11,6 @@ PolyLite is a multiprotocol lightweight, header-only C++ library designed for ea
 Due to the complexity of the supported formats, parts of the implementation are intentionally simple or naive. The primary goal is correctness and a minimal memory footprint — the parser operates directly on input buffers without intermediate allocations where possible. Elegance has occasionally been sacrificed for practicality.
 
 ## Current Status
-
 | Format | Description 
 |--------|-------------
 | CBOR   | Concise Binary Object Representation, a binary data format
@@ -24,10 +23,9 @@ Due to the complexity of the supported formats, parts of the implementation are 
 | XML    | Extensible Markup Language, a markup format
 
 ### Note
-
 `object` keeps its keys in insertion order and may contain duplicate keys. Key access (`find`, `contains`, `at`, `[]` and `try_emplace`) uses the first match, while `emplace` always appends and `count`, `equal_range` and `erase( key)` apply to every match. Parsers keep potential duplicate keys (except TOML, which rejects them).
 
-`integer` is `std::int64_t` and `decimal` is `std::float64_t` (or `double` where `std::float64_t` isn't available), regardless of platform.
+PolyLite targets C++23 across the major toolchains (GCC, Clang with both libstdc++ and libc++, and MSVC). Where a standard library doesn't yet provide `std::float64_t` or `std::chrono::zoned_time`, `decimal` falls back to `double` and `zoned_datetime` falls back to UTC with `std::chrono::sys_time`.
 
 The following describe how values are represented and are mostly of interest when converting between formats.
 

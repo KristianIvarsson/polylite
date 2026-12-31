@@ -10,6 +10,7 @@
 #include "fifo.hpp"
 
 #include <chrono>
+#include <limits>
 #include <string>
 #include <vector>
 #include <cassert>
@@ -39,8 +40,11 @@ namespace poly_version
          std::chrono::local_time< std::chrono::days>, 
          std::chrono::hh_mm_ss< std::chrono::system_clock::duration>, 
          std::chrono::local_time< std::chrono::system_clock::duration>, 
+         #if defined( __cpp_lib_chrono) && __cpp_lib_chrono >= 201907L
          std::chrono::zoned_time< std::chrono::system_clock::duration>>;
-
+         #else
+         std::chrono::sys_time< std::chrono::system_clock::duration>>;
+         #endif
    } // detail
 
    struct node;

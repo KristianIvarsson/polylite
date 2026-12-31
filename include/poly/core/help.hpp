@@ -7,10 +7,10 @@
 #pragma once
 
 #include "tale.hpp"
+#include "time.hpp"
 #include "type.hpp"
 #include "../node.hpp"
 
-#include <chrono>
 #include <limits>
 #include <ranges>
 #include <string>
@@ -18,7 +18,6 @@
 #include <iterator>
 #include <optional>
 #include <algorithm>
-#include <spanstream>
 #include <string_view>
 
 namespace poly_version
@@ -213,35 +212,7 @@ namespace poly_version
 
          inline auto instant( std::string_view data) -> std::optional< node::instant>
          {
-            auto parse = [&data] < typename unit>( const auto& format) -> std::optional< unit>
-            {
-               // parse with nanosecond precision and truncate to the precision of type
-               decltype( std::chrono::floor< std::chrono::nanoseconds>( unit{})) result{};
-               std::ispanstream stream{ data};
-               if( stream >> std::chrono::parse( format, result) && stream.peek() == std::ispanstream::traits_type::eof())
-                  return std::chrono::floor< decltype( unit{} - unit{})>( result);
-
-               return {};
-            };
-
-            if( data.ends_with( 'Z'))
-               return parse.template operator()< std::chrono::system_clock::time_point>( "%FT%TZ");
-            
-            if( data.contains( 'T'))
-            {
-               if( auto result = parse.template operator()< node::local_datetime>( "%FT%T"))
-                  return *result;
-
-               return parse.template operator()< std::chrono::system_clock::time_point>( "%FT%T%Ez");
-            }
-
-            if( auto result = parse.template operator()< node::local_date>( "%F"))
-               return *result;
-
-            if( auto result = parse.template operator()< node::local_time::precision>( "%T"))
-               return node::local_time( *result);
-
-            return {};
+            return core::time::parser{ data}();
          }
 
          inline auto binary( std::string_view data) -> std::optional< node::binary>

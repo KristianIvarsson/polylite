@@ -934,7 +934,11 @@ namespace poly_version
                void operator() ( const node::zoned_datetime data)
                {
                   head( types::instant);
+                  #if defined( __cpp_lib_chrono) && __cpp_lib_chrono >= 201907L
                   emit( std::format( "{:%FT%TZ}", std::chrono::floor< std::chrono::seconds>( data.get_sys_time())));
+                  #else
+                  emit( std::format( "{:%FT%TZ}", std::chrono::floor< std::chrono::seconds>( data)));
+                  #endif
                   tail( types::instant);
                }
 
